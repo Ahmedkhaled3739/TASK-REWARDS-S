@@ -1,34 +1,57 @@
 
-* {
-  box-sizing: border-box;
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", "Cairo", Arial, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Cairo", Arial, sans-serif;
+  --font-mono-nums: "IBM Plex Mono", monospace;
 }
 
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #0b1220;
-  color: white;
-  direction: rtl;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html, body, #root {
+    min-height: 100%;
+  }
+
+  body {
+    min-width: 320px;
+    margin: 0;
+    direction: rtl;
+    background: #071426;
+    color: #F5F7FA;
+    font-family: "IBM Plex Sans Arabic", "Cairo", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, textarea, select {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  img, svg {
+    display: block;
+    max-width: 100%;
+  }
 }
 
-.app {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+.font-mono-nums {
+  font-family: "IBM Plex Mono", monospace;
+  font-variant-numeric: tabular-nums;
 }
 
-.card {
-  width: 100%;
-  max-width: 450px;
-  padding: 35px 20px;
-  text-align: center;
-  background: #172238;
-  border: 1px solid #c49a42;
-  border-radius: 18px;
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-h1 {
-  color: #e7bd61;
+::selection {
+  background: rgb(232 184 75 / 30%);
+  color: #E8B84B;
 }
