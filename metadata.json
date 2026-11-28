@@ -1,0 +1,6 @@
+{
+  "name": "TASK REWARDS",
+  "description": "تطبيق TASK REWARDS لإنجاز المهام ومشاهدة الإعلانات واستبدال النقاط بمكافآت حقيقية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
