@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckSquare,
@@ -50,19 +51,22 @@ export default function App() {
 
   const loadAllData = useCallback(async (activeSession: Session) => {
     setDataLoading(true);
+
     try {
-      // 1. Direct RLS-verified reads from existing Supabase tables (works immediately with existing DB)
+      // 1. Direct Supabase reads
       const [txDirect, reqDirect, tasksDirect] = await Promise.all([
         supabase
           .from('point_transactions')
           .select('id, amount, reason, created_at')
           .order('created_at', { ascending: false })
           .limit(100),
+
         supabase
           .from('redemption_requests')
           .select('*')
           .order('created_at', { ascending: false })
           .limit(50),
+
         supabase
           .from('tasks')
           .select('*')
@@ -70,22 +74,45 @@ export default function App() {
           .order('id', { ascending: true }),
       ]);
 
-      const txList = (txDirect.data || []) as PointTransaction[];
+      const txList = Array.isArray(txDirect.data)
+        ? (txDirect.data as PointTransaction[])
+        : [];
+
+      const requestList = Array.isArray(reqDirect.data)
+        ? (reqDirect.data as RedemptionRequest[])
+        : [];
+
+      const directTasks = Array.isArray(tasksDirect.data)
+        ? (tasksDirect.data as TaskItem[])
+        : [];
+
       setTransactions(txList);
-      setRequests((reqDirect.data || []) as RedemptionRequest[]);
+      setRequests(requestList);
+      setTasks(directTasks);
 
-      const computedBalance = txList.reduce((sum, x) => sum + Number(x.amount || 0), 0);
+      const computedBalance = txList.reduce(
+        (sum, item) => sum + Number(item.amount || 0),
+        0
+      );
+
       const computedEarned = txList.reduce(
-        (sum, x) => (Number(x.amount) > 0 ? sum + Number(x.amount) : sum),
-        0
-      );
-      const computedRedeemed = txList.reduce(
-        (sum, x) => (Number(x.amount) < 0 ? sum + Math.abs(Number(x.amount)) : sum),
+        (sum, item) =>
+          Number(item.amount) > 0
+            ? sum + Number(item.amount)
+            : sum,
         0
       );
 
-      // Baseline user summary before enriching from server
-      setUserSummary({
+      const computedRedeemed = txList.reduce(
+        (sum, item) =>
+          Number(item.amount) < 0
+            ? sum + Math.abs(Number(item.amount))
+            : sum,
+        0
+      );
+
+      // Safe baseline user data
+      const baselineUser: UserSessionSummary = {
         id: activeSession.user.id,
         email: activeSession.user.email || '',
         created_at: activeSession.user.created_at,
@@ -95,11 +122,19 @@ export default function App() {
         total_redeemed: computedRedeemed,
         notify_email: true,
         notify_redemptions: true,
-      });
-      setTasks((tasksDirect.data || []) as TaskItem[]);
+      };
 
-      // 2. Server-enriched endpoints (admin role, submissions status, ads, offerwalls, rewards, promo)
-      const [meRes, tasksRes, adsRes, offersRes, rewardsRes, promoRes] = await Promise.allSettled([
+      setUserSummary(baselineUser);
+
+      // 2. Server data
+      const [
+        meRes,
+        tasksRes,
+        adsRes,
+        offersRes,
+        rewardsRes,
+        promoRes,
+      ] = await Promise.allSettled([
         apiRequest<{ user: UserSessionSummary }>('/api/me'),
         apiRequest<{ tasks: TaskItem[] }>('/api/tasks'),
         apiRequest<AdStatus>('/api/ads/status'),
@@ -108,44 +143,123 @@ export default function App() {
         apiRequest<{ has_public_coupons: boolean }>('/api/promo/available'),
       ]);
 
-      if (meRes.status === 'fulfilled') setUserSummary(meRes.value.user);
-      if (tasksRes.status === 'fulfilled') setTasks(tasksRes.value.tasks);
-      if (adsRes.status === 'fulfilled') setAdStatus(adsRes.value);
-      if (offersRes.status === 'fulfilled') setOfferwalls(offersRes.value.providers);
-      if (rewardsRes.status === 'fulfilled') setRewards(rewardsRes.value.rewards);
-      if (promoRes.status === 'fulfilled') setHasPublicCoupons(promoRes.value.has_public_coupons);
+      // User: keep safe defaults if the API response is incomplete
+      if (meRes.status === 'fulfilled') {
+        const serverUser = meRes.value?.user;
+
+        if (serverUser && typeof serverUser === 'object') {
+          setUserSummary({
+            ...baselineUser,
+            ...serverUser,
+            id: serverUser.id || baselineUser.id,
+            email: serverUser.email || baselineUser.email,
+            is_admin: Boolean(serverUser.is_admin),
+            balance: Number(serverUser.balance ?? baselineUser.balance) || 0,
+            total_earned:
+              Number(serverUser.total_earned ?? baselineUser.total_earned) || 0,
+            total_redeemed:
+              Number(serverUser.total_redeemed ?? baselineUser.total_redeemed) || 0,
+          });
+        }
+      }
+
+      // Tasks
+      if (
+        tasksRes.status === 'fulfilled' &&
+        Array.isArray(tasksRes.value?.tasks)
+      ) {
+        setTasks(tasksRes.value.tasks);
+      }
+
+      // Ads
+      if (adsRes.status === 'fulfilled' && adsRes.value) {
+        setAdStatus(adsRes.value);
+      }
+
+      // Offerwalls
+      if (
+        offersRes.status === 'fulfilled' &&
+        Array.isArray(offersRes.value?.providers)
+      ) {
+        setOfferwalls(offersRes.value.providers);
+      }
+
+      // Rewards
+      if (
+        rewardsRes.status === 'fulfilled' &&
+        Array.isArray(rewardsRes.value?.rewards)
+      ) {
+        setRewards(rewardsRes.value.rewards);
+      }
+
+      // Public coupons
+      if (promoRes.status === 'fulfilled') {
+        setHasPublicCoupons(
+          Boolean(promoRes.value?.has_public_coupons)
+        );
+      }
+    } catch (error) {
+      console.error('TASK REWARDS data loading error:', error);
     } finally {
       setDataLoading(false);
     }
   }, []);
 
+  // Authentication session management
   useEffect(() => {
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      setAuthReady(true);
-      if (data.session) {
-        void loadAllData(data.session);
-      }
-    });
+
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!mounted) return;
+
+        if (error) {
+          console.error('Session check error:', error);
+        }
+
+        setSession(data.session);
+        setAuthReady(true);
+
+        if (data.session) {
+          void loadAllData(data.session);
+        }
+      })
+      .catch((error) => {
+        if (!mounted) return;
+
+        console.error('Session initialization error:', error);
+        setAuthReady(true);
+      });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
+
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryMode(true);
       }
+
       setSession(nextSession);
       setAuthReady(true);
+
+      // Defer data loading until the auth callback has finished
       if (nextSession) {
-        void loadAllData(nextSession);
+        window.setTimeout(() => {
+          if (mounted) {
+            void loadAllData(nextSession);
+          }
+        }, 0);
       } else {
         setUserSummary(null);
         setTasks([]);
         setTransactions([]);
         setRequests([]);
+        setRewards([]);
+        setAdStatus(null);
+        setOfferwalls([]);
+        setHasPublicCoupons(false);
       }
     });
 
@@ -156,20 +270,49 @@ export default function App() {
   }, [loadAllData]);
 
   async function handleAuthenticated(isNewSignup?: boolean) {
-    const { data } = await supabase.auth.getSession();
-    if (data.session) {
-      setSession(data.session);
-      await loadAllData(data.session);
-      if (isNewSignup) {
-        void apiRequest('/api/auth/welcome', { method: 'POST' }).catch(() => {});
+    try {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (error) {
+        console.error('Authentication session error:', error);
+        return;
       }
+
+      if (data.session) {
+        setSession(data.session);
+        setAuthReady(true);
+
+        await loadAllData(data.session);
+
+        if (isNewSignup) {
+          void apiRequest('/api/auth/welcome', {
+            method: 'POST',
+          }).catch((error) => {
+            console.error('Welcome request error:', error);
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Authentication error:', error);
     }
   }
 
   async function handleSignOut() {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.error('Sign out error:', error);
+    }
+
     setSession(null);
     setUserSummary(null);
+    setTasks([]);
+    setTransactions([]);
+    setRequests([]);
+    setRewards([]);
+    setAdStatus(null);
+    setOfferwalls([]);
+    setHasPublicCoupons(false);
     setActiveTab('home');
   }
 
@@ -191,18 +334,23 @@ export default function App() {
     );
   }
 
-  const currentUser: UserSessionSummary = userSummary || {
-    id: session.user.id,
-    email: session.user.email || '',
-    is_admin: false,
-    balance: 0,
-    total_earned: 0,
-    total_redeemed: 0,
-    notify_email: true,
-    notify_redemptions: true,
+  const currentUser: UserSessionSummary = {
+    id: userSummary?.id || session.user.id,
+    email: userSummary?.email || session.user.email || '',
+    created_at: userSummary?.created_at || session.user.created_at,
+    is_admin: Boolean(userSummary?.is_admin),
+    balance: Number(userSummary?.balance) || 0,
+    total_earned: Number(userSummary?.total_earned) || 0,
+    total_redeemed: Number(userSummary?.total_redeemed) || 0,
+    notify_email: userSummary?.notify_email ?? true,
+    notify_redemptions: userSummary?.notify_redemptions ?? true,
   };
 
-  const navItems: Array<{ id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  const navItems: Array<{
+    id: AppTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
     { id: 'home', label: 'الرئيسية', icon: Home },
     { id: 'tasks', label: 'المهام', icon: CheckSquare },
     { id: 'ads', label: 'الإعلانات', icon: PlayCircle },
@@ -213,7 +361,11 @@ export default function App() {
   ];
 
   if (currentUser.is_admin) {
-    navItems.push({ id: 'admin', label: 'الإدارة', icon: Shield });
+    navItems.push({
+      id: 'admin',
+      label: 'الإدارة',
+      icon: Shield,
+    });
   }
 
   const mobileBottomTabs: Array<{
@@ -229,7 +381,9 @@ export default function App() {
   ];
 
   const refreshCurrent = async () => {
-    if (session) await loadAllData(session);
+    if (session) {
+      await loadAllData(session);
+    }
   };
 
   return (
@@ -257,6 +411,7 @@ export default function App() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
+
               return (
                 <button
                   key={item.id}
@@ -288,7 +443,7 @@ export default function App() {
 
       {/* Main Viewport Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Compact Top Bar (Mobile <= 52px, Desktop clean bar) */}
+        {/* Top Bar */}
         <header className="sticky top-0 z-30 h-[52px] lg:h-16 bg-[#071426]/90 backdrop-blur-md border-b border-white/[0.08] px-4 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 lg:hidden min-w-0">
             <img
@@ -303,7 +458,7 @@ export default function App() {
           </div>
 
           <div className="hidden lg:block text-sm font-medium text-[#A9B8C9]">
-            {navItems.find((i) => i.id === activeTab)?.label}
+            {navItems.find((item) => item.id === activeTab)?.label}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -371,14 +526,23 @@ export default function App() {
           )}
 
           {activeTab === 'tasks' && (
-            <TasksView tasks={tasks} loading={dataLoading} onRefresh={refreshCurrent} />
+            <TasksView
+              tasks={tasks}
+              loading={dataLoading}
+              onRefresh={refreshCurrent}
+            />
           )}
 
           {activeTab === 'ads' && (
-            <AdsView adStatus={adStatus} onRefreshAll={refreshCurrent} />
+            <AdsView
+              adStatus={adStatus}
+              onRefreshAll={refreshCurrent}
+            />
           )}
 
-          {activeTab === 'offers' && <OffersView providers={offerwalls} />}
+          {activeTab === 'offers' && (
+            <OffersView providers={offerwalls} />
+          )}
 
           {activeTab === 'redeem' && (
             <RedeemView
@@ -415,7 +579,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation Bar (56px height) */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="التنقل الرئيسي"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0D1D32]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe"
@@ -424,17 +588,22 @@ export default function App() {
           {mobileBottomTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
+
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                  active ? 'text-[#E8B84B]' : 'text-[#91A4BA] hover:text-white'
+                  active
+                    ? 'text-[#E8B84B]'
+                    : 'text-[#91A4BA] hover:text-white'
                 }`}
               >
                 <Icon className="w-5 h-5" />
-                <span className="text-[10px] font-medium whitespace-nowrap">{tab.label}</span>
+                <span className="text-[10px] font-medium whitespace-nowrap">
+                  {tab.label}
+                </span>
               </button>
             );
           })}
