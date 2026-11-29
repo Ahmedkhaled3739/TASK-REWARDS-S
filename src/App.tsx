@@ -33,6 +33,37 @@ import type {
   UserSessionSummary,
 } from './types';
 
+// إعلان Google AdSense
+function AdSenseBanner() {
+  useEffect(() => {
+    try {
+      const adsWindow = window as Window & {
+        adsbygoogle?: unknown[];
+      };
+
+      adsWindow.adsbygoogle = adsWindow.adsbygoogle || [];
+      adsWindow.adsbygoogle.push({});
+    } catch (error) {
+      console.error('AdSense loading error:', error);
+    }
+  }, []);
+
+  return (
+    <div className="w-full flex justify-center items-center mt-6 mb-4 overflow-hidden">
+      <ins
+        className="adsbygoogle"
+        style={{
+          display: 'inline-block',
+          width: '300px',
+          height: '250px',
+        }}
+        data-ad-client="ca-pub-3796566338806266"
+        data-ad-slot="2253830377"
+      />
+    </div>
+  );
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -53,7 +84,6 @@ export default function App() {
     setDataLoading(true);
 
     try {
-      // 1. Direct Supabase reads
       const [txDirect, reqDirect, tasksDirect] = await Promise.all([
         supabase
           .from('point_transactions')
@@ -111,7 +141,6 @@ export default function App() {
         0
       );
 
-      // Safe baseline user data
       const baselineUser: UserSessionSummary = {
         id: activeSession.user.id,
         email: activeSession.user.email || '',
@@ -126,7 +155,6 @@ export default function App() {
 
       setUserSummary(baselineUser);
 
-      // 2. Server data
       const [
         meRes,
         tasksRes,
@@ -143,7 +171,6 @@ export default function App() {
         apiRequest<{ has_public_coupons: boolean }>('/api/promo/available'),
       ]);
 
-      // User: keep safe defaults if the API response is incomplete
       if (meRes.status === 'fulfilled') {
         const serverUser = meRes.value?.user;
 
@@ -163,7 +190,6 @@ export default function App() {
         }
       }
 
-      // Tasks
       if (
         tasksRes.status === 'fulfilled' &&
         Array.isArray(tasksRes.value?.tasks)
@@ -171,12 +197,10 @@ export default function App() {
         setTasks(tasksRes.value.tasks);
       }
 
-      // Ads
       if (adsRes.status === 'fulfilled' && adsRes.value) {
         setAdStatus(adsRes.value);
       }
 
-      // Offerwalls
       if (
         offersRes.status === 'fulfilled' &&
         Array.isArray(offersRes.value?.providers)
@@ -184,7 +208,6 @@ export default function App() {
         setOfferwalls(offersRes.value.providers);
       }
 
-      // Rewards
       if (
         rewardsRes.status === 'fulfilled' &&
         Array.isArray(rewardsRes.value?.rewards)
@@ -192,7 +215,6 @@ export default function App() {
         setRewards(rewardsRes.value.rewards);
       }
 
-      // Public coupons
       if (promoRes.status === 'fulfilled') {
         setHasPublicCoupons(
           Boolean(promoRes.value?.has_public_coupons)
@@ -205,7 +227,6 @@ export default function App() {
     }
   }, []);
 
-  // Authentication session management
   useEffect(() => {
     let mounted = true;
 
@@ -244,7 +265,6 @@ export default function App() {
       setSession(nextSession);
       setAuthReady(true);
 
-      // Defer data loading until the auth callback has finished
       if (nextSession) {
         window.setTimeout(() => {
           if (mounted) {
@@ -516,13 +536,17 @@ export default function App() {
         {/* Scrollable Content */}
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 lg:pb-10">
           {activeTab === 'home' && (
-            <HomeView
-              user={currentUser}
-              tasks={tasks}
-              adStatus={adStatus}
-              offerwalls={offerwalls}
-              onNavigate={setActiveTab}
-            />
+            <>
+              <HomeView
+                user={currentUser}
+                tasks={tasks}
+                adStatus={adStatus}
+                offerwalls={offerwalls}
+                onNavigate={setActiveTab}
+              />
+
+              <AdSenseBanner />
+            </>
           )}
 
           {activeTab === 'tasks' && (
