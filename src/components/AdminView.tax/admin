@@ -1,0 +1,212 @@
+
+import React, { useState } from 'react';
+import {
+  LayoutDashboard, Users, Gift, ClipboardList,
+  Wallet, Settings, Menu, X, Search,
+  Bell, ShieldCheck, TrendingUp, Clock,
+  CheckCircle, XCircle, Smartphone
+} from 'lucide-react';
+
+type Section =
+  | 'dashboard'
+  | 'users'
+  | 'requests'
+  | 'tasks'
+  | 'rewards'
+  | 'settings';
+
+const menu = [
+  { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
+  { id: 'users', label: 'المستخدمون', icon: Users },
+  { id: 'requests', label: 'طلبات الاستبدال', icon: ClipboardList },
+  { id: 'tasks', label: 'إدارة المهام', icon: Wallet },
+  { id: 'rewards', label: 'المكافآت', icon: Gift },
+  { id: 'settings', label: 'الإعدادات', icon: Settings },
+] as const;
+
+export function AdminView() {
+  const [section, setSection] = useState<Section>('dashboard');
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const stats = [
+    { title: 'إجمالي المستخدمين', value: '—', icon: Users },
+    { title: 'طلبات الاستبدال', value: '—', icon: Gift },
+    { title: 'النقاط المتداولة', value: '—', icon: Wallet },
+    { title: 'المهام المتاحة', value: '—', icon: ClipboardList },
+  ];
+
+  const titles: Record<Section, string> = {
+    dashboard: 'لوحة التحكم',
+    users: 'إدارة المستخدمين',
+    requests: 'طلبات الاستبدال',
+    tasks: 'إدارة المهام',
+    rewards: 'إدارة المكافآت',
+    settings: 'إعدادات الموقع',
+  };
+
+  return (
+    <div dir="rtl" className="min-h-screen bg-slate-950 text-white">
+      {mobileMenu && (
+        <button
+          aria-label="إغلاق القائمة"
+          onClick={() => setMobileMenu(false)}
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+        />
+      )}
+
+      <aside className={`fixed right-0 top-0 z-50 h-full w-72 border-l border-slate-800 bg-slate-900 p-5 transition-transform duration-300 ${
+        mobileMenu ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
+      }`}>
+        <div className="mb-10 flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-black text-cyan-400">TASK REWARDS</h1>
+            <p className="mt-1 text-xs text-slate-400">لوحة تحكم الإدارة</p>
+          </div>
+          <button onClick={() => setMobileMenu(false)} className="lg:hidden">
+            <X />
+          </button>
+        </div>
+
+        <div className="mb-6 rounded-xl border border-cyan-900 bg-cyan-950/40 p-3">
+          <div className="flex items-center gap-2 text-cyan-300">
+            <ShieldCheck size={20} />
+            <span className="font-bold">منطقة الإدارة</span>
+          </div>
+          <p className="mt-2 text-xs text-slate-400">
+            إدارة منصة المكافآت
+          </p>
+        </div>
+
+        <nav className="space-y-2">
+          {menu.map(item => {
+            const Icon = item.icon;
+            const active = section === item.id;
+
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setSection(item.id);
+                  setMobileMenu(false);
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-right transition ${
+                  active
+                    ? 'bg-cyan-500 text-slate-950 font-bold'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Icon size={20} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="absolute bottom-5 right-5 left-5 rounded-xl bg-slate-800 p-3 text-center text-xs text-slate-400">
+          TASK REWARDS © 2026
+        </div>
+      </aside>
+
+      <main className="min-h-screen lg:mr-72">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-800 bg-slate-950/95 p-4 backdrop-blur">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileMenu(true)}
+              className="rounded-lg bg-slate-800 p-2 lg:hidden"
+              aria-label="فتح القائمة"
+            >
+              <Menu />
+            </button>
+            <div>
+              <h2 className="font-bold">{titles[section]}</h2>
+              <p className="text-xs text-slate-400">مرحباً بك في لوحة الإدارة</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Smartphone className="text-cyan-400" size={20} />
+            <span className="hidden text-xs text-slate-400 sm:inline">
+              متوافق مع الموبايل
+            </span>
+            <Bell className="text-slate-400" size={20} />
+          </div>
+        </header>
+
+        <div className="p-4 sm:p-6 lg:p-8">
+          {section === 'dashboard' && (
+            <>
+              <div className="mb-6">
+                <h3 className="text-2xl font-black">نظرة عامة</h3>
+                <p className="mt-2 text-sm text-slate-400">
+                  ملخص إدارة منصة TASK REWARDS
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {stats.map((stat, i) => {
+                  const Icon = stat.icon;
+                  return (
+                    <div key={i} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                      <div className="mb-4 flex items-center justify-between">
+                        <span className="text-sm text-slate-400">{stat.title}</span>
+                        <Icon className="text-cyan-400" size={23} />
+                      </div>
+                      <p className="text-3xl font-black">{stat.value}</p>
+                      <p className="mt-2 text-xs text-slate-500">
+                        بانتظار ربط البيانات الحقيقية
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-6 grid gap-4 lg:grid-cols-2">
+                <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                  <TrendingUp className="mb-3 text-cyan-400" size={28} />
+                  <h4 className="font-bold">حالة المنصة</h4>
+                  <p className="mt-2 text-sm text-slate-400">
+                    الواجهة جاهزة، وسيتم ربط الإحصائيات بقاعدة البيانات.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                  <Clock className="mb-3 text-amber-400" size={28} />
+                  <h4 className="font-bold">العمليات الإدارية</h4>
+                  <p className="mt-2 text-sm text-slate-400">
+                    ستظهر الطلبات والمعاملات بعد ربط البيانات.
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section !== 'dashboard' && (
+            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-8">
+              <h3 className="text-xl font-bold">{titles[section]}</h3>
+              <p className="mt-3 text-sm text-slate-400">
+                هذه الصفحة جاهزة لاستكمال وظائفها وربطها ببيانات Supabase الحقيقية.
+              </p>
+
+              {(section === 'users' || section === 'requests') && (
+                <div className="mt-6 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3">
+                  <Search size={18} className="text-slate-400" />
+                  <input
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    placeholder="ابحث..."
+                    className="w-full bg-transparent py-3 text-sm outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="mt-6 flex items-center gap-2 text-sm text-slate-500">
+                <CheckCircle size={18} />
+                الواجهة جاهزة، البيانات الحقيقية لم تُربط بعد.
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
